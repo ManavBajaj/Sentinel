@@ -1,12 +1,14 @@
 {
   "name": "flagbreach",
   "version": "1.0.0",
-  "description": "",
+  "description": "Sentinel: an AI security agent for a payment gateway that defends shops by changing self-hosted Flagsmith flags",
   "main": "index.js",
   "scripts": {
     "seed": "node scripts/seed.js",
-    "payloop": "node payloop/server.js",
-    "dev": "node --watch payloop/server.js"
+    "dev": "node --watch payloop/server.js",
+    "start": "node payloop/server.js",
+    "attack": "node scripts/attack.js",
+    "test": "node scripts/try-defence-level.js && node scripts/try-payment-rules.js"
   },
   "keywords": [],
   "author": "",
