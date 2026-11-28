@@ -2,18 +2,21 @@
 import { rupees, esc, clock } from '../lib/format.js';
 
 const seen = new Set();
+const STATUS = { success: 'Succeeded', failed: 'Declined', blocked: 'Blocked', refunded: 'Refunded' };
 
 export function renderPaymentStream(state) {
-  const rows = state.payments.slice(0, 22).map((p) => {
+  const rows = state.payments.slice(0, 24).map((p) => {
     const isNew = !seen.has(p.id);
     seen.add(p.id);
+    const why = p.status === 'blocked' && p.reasonText ? ` · ${esc(p.reasonText)}` : '';
     return `
-      <div class="pay-row ${p.attack ? 'attack' : ''} ${isNew ? 'is-new' : ''}">
+      <div class="pay-row ${p.amount <= 5 ? 'attack' : ''} ${isNew ? 'is-new' : ''}">
         <span class="dot ${p.status}"></span>
-        <span class="who"><b>${esc(p.shopName)}</b><span class="dim">${esc(p.customer)} · •••• ${p.card} · ${clock(p.at)}</span></span>
-        <span class="amt"><b>${rupees(p.amount)}</b><span class="dim">${p.status}</span></span>
+        <span class="who"><b>${esc(p.shopName)}</b><span class="dim">${esc(p.customer)} · •••• ${esc(p.card.last4)} · ${clock(p.at)}${why}</span></span>
+        <span class="amt"><b>${rupees(p.amount)}</b><span class="dim">${STATUS[p.status] || esc(p.status)}</span></span>
       </div>`;
   });
+  if (seen.size > 5000) seen.clear();
 
   return `
     <div class="card-head">

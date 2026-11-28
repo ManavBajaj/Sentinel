@@ -1,6 +1,6 @@
 // Starts the control room: connects the data source to every panel, and handles clicks and hovers.
-import { createDemoSource } from './data/demo-source.js';
-import { renderSentinelStatus, renderPendingCount } from './components/sentinel-status.js';
+import { createLiveSource } from './data/live-source.js';
+import { renderSentinelStatus, renderPendingCount, renderConnection } from './components/sentinel-status.js';
 import { renderKpis } from './components/kpis.js';
 import { renderTrafficChart, trafficTooltip } from './components/traffic-chart.js';
 import { renderPaymentStream } from './components/payment-stream.js';
@@ -14,6 +14,7 @@ import { renderDemoDock } from './components/demo-dock.js';
 const PANELS = {
   'sentinel-status': renderSentinelStatus,
   'nav-count': renderPendingCount,
+  connection: renderConnection,
   kpis: renderKpis,
   traffic: renderTrafficChart,
   payments: renderPaymentStream,
@@ -24,7 +25,7 @@ const PANELS = {
   'demo-controls': renderDemoDock,
 };
 
-const source = createDemoSource();
+const source = createLiveSource();
 const tooltip = document.getElementById('tooltip');
 let mouse = null;
 

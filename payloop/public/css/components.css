@@ -175,3 +175,8 @@
   .level-rules { grid-column: 1; }
   .lab-split { grid-template-columns: 1fr; }
 }
+
+/* ---------- Live-data extras ---------- */
+.pay-row .dot.refunded { background: var(--text-3); }
+.live-dot.off { background: var(--series-bad); animation: none; }
+.ai-tag { font: 600 10px/1 var(--f-mono); padding: 3px 6px; border-radius: 5px; color: var(--accent-2); background: var(--accent-soft); letter-spacing: 0.05em; }

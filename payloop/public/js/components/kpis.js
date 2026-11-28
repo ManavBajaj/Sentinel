@@ -18,13 +18,13 @@ export function renderKpis(state) {
       <div class="kpi-sub">Normal is under 5%</div>
     </div>
     <div class="kpi glass">
-      <span class="eyebrow">Attacks blocked</span>
+      <span class="eyebrow">Stolen cards stopped</span>
       <div class="kpi-value num">${state.stats.blocked}</div>
-      <div class="kpi-sub">Stolen-card attempts stopped</div>
+      <div class="kpi-sub">Test payments blocked by defences</div>
     </div>
     <div class="kpi glass important">
       <span class="eyebrow">Money protected</span>
       <div class="kpi-value num">${rupees(state.stats.protected)}</div>
-      <div class="kpi-sub">Chargeback fees avoided for shops</div>
+      <div class="kpi-sub">Est. chargeback fees avoided</div>
     </div>`;
 }

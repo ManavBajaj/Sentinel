@@ -1,8 +1,8 @@
 // What Sentinel saw, what it did, and why. Actions that need a human show Approve / Reject.
 import { esc, clock } from '../lib/format.js';
 
-const ICON = { observe: '◉', act: '⚡', approval: '!', human: '☺' };
-const KIND = { observe: 'Noticed', act: 'Acted', approval: 'Needs approval', human: 'Human' };
+const ICON = { observe: '◉', act: '⚡', approval: '!', human: '☺', error: '×' };
+const KIND = { observe: 'Noticed', act: 'Acted', approval: 'Needs approval', human: 'Human', error: 'Error' };
 
 function approvalBox(ev) {
   if (ev.status === 'pending') {
@@ -18,9 +18,9 @@ function approvalBox(ev) {
 export function renderActivityFeed(state) {
   const items = state.feed.map((ev) => `
     <div class="event" data-kind="${ev.kind}">
-      <div class="event-icon">${ICON[ev.kind]}</div>
+      <div class="event-icon">${ICON[ev.kind] || '•'}</div>
       <div>
-        <div class="event-top"><b>${esc(ev.title)}</b><span class="dim">${KIND[ev.kind]} · ${clock(ev.at)}</span></div>
+        <div class="event-top"><b>${esc(ev.title)}</b><span class="dim">${KIND[ev.kind] || ''} · ${clock(ev.at)}</span>${ev.by === 'ai' ? '<span class="ai-tag">AI</span>' : ''}</div>
         <p>${esc(ev.detail)}</p>
         ${ev.flag ? `<span class="flag mono">⚑ ${esc(ev.flag)}</span>` : ''}
         ${ev.kind === 'approval' ? approvalBox(ev) : ''}
