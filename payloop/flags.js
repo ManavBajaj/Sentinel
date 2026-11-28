@@ -2,10 +2,38 @@
 import { Flagsmith } from 'flagsmith-nodejs';
 import { config } from './config.js';
 
-// Server SDK, remote evaluation: asks the Flagsmith API (we add our own short cache below).
+// The SDK logs every failed background refresh. On a busy laptop that floods the terminal,
+// so print at most one line every 30 seconds (it keeps using the last good settings meanwhile).
+let lastLog = 0;
+const quietLogger = {
+  error: (obj, msg) => {
+    if (Date.now() - lastLog < 30000) return;
+    lastLog = Date.now();
+    console.warn(`[flagsmith] ${msg || 'error'}: ${obj?.err?.message || obj?.message || obj}`);
+  },
+  warn: () => {},
+  info: () => {},
+  debug: () => {},
+};
+
+// 1) Remote evaluation: asks the Flagsmith API (with our own short cache below).
+//    Used for per-shop defence levels.
 const flagsmith = new Flagsmith({
   environmentKey: config.flagsmith.serverKey,
   apiUrl: config.flagsmith.apiUrl,
+  logger: quietLogger,
+});
+
+// 2) Local evaluation: downloads the flag settings every 2 seconds and works out
+//    percentage splits on this server. No network call per payment, which matters
+//    when an attack sends hundreds of payments a minute.
+const localFlags = new Flagsmith({
+  environmentKey: config.flagsmith.serverKey,
+  apiUrl: config.flagsmith.apiUrl,
+  enableLocalEvaluation: true,
+  environmentRefreshIntervalSeconds: 2,
+  requestTimeoutSeconds: 15,
+  logger: quietLogger,
 });
 
 const cache = new Map(); // shopId -> { at, value }
@@ -23,4 +51,18 @@ export async function getShopDefence(shopId) {
 
   cache.set(shopId, { at: Date.now(), value });
   return value;
+}
+
+// Which group of Sentinel's OTP experiment this card is in: 'otp', 'control',
+// or null when no experiment is running. Flagsmith splits by identity, and we use
+// the card (hashed) as the identity, so the same card always lands in the same group.
+export async function experimentArm(cardHash) {
+  const flags = await localFlags.getIdentityFlags(`card_${cardHash}`);
+  if (!flags.isFeatureEnabled('otp_experiment')) return null;
+  return flags.getFeatureValue('otp_experiment') === 'otp' ? 'otp' : 'control';
+}
+
+// Forget cached levels (after a demo reset).
+export function clearDefenceCache() {
+  cache.clear();
 }

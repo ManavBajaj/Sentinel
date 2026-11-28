@@ -1,10 +1,11 @@
 // PayLoop's JSON API.
-//   POST /api/payments      take a payment (applies the shop's Flagsmith defence rules)
-//   GET  /api/payments      recent payments (for the dashboard and Sentinel)
-//   GET  /api/shops         shops with their current defence level
+//   POST /api/payments              take a payment (applies the shop's Flagsmith defence rules)
+//   GET  /api/payments?since=ms     recent payments + ones refunded since then
+//   POST /api/payments/:id/refund   give the money back
+//   GET  /api/shops                 shops with their current defence level
 import { Router } from 'express';
 import { store, cardHash } from '../store.js';
-import { getShopDefence } from '../flags.js';
+import { getShopDefence, experimentArm } from '../flags.js';
 import { checkRules, REASONS } from '../rules.js';
 import { authorize } from '../bank.js';
 
@@ -22,7 +23,18 @@ api.get('/shops', async (_req, res) => {
 });
 
 api.get('/payments', (req, res) => {
-  res.json(store.paymentsSince(Number(req.query.since) || 0, Number(req.query.limit) || 500));
+  const since = Number(req.query.since) || 0;
+  res.json({
+    now: Date.now(),
+    payments: store.paymentsSince(since, Number(req.query.limit) || 1000),
+    updated: store.updatedSince(since),
+  });
+});
+
+api.post('/payments/:id/refund', (req, res) => {
+  const p = store.refund(req.params.id);
+  if (!p) return res.status(400).json({ error: 'Not a successful payment' });
+  res.json(p);
 });
 
 api.post('/payments', async (req, res) => {
@@ -31,23 +43,31 @@ api.post('/payments', async (req, res) => {
   if (!shop) return res.status(404).json({ error: 'No such shop' });
   if (!(amount > 0) || !card?.number) return res.status(400).json({ error: 'amount and card.number are required' });
 
-  let defence;
+  const number = card.number.replace(/\s/g, '');
+  const hash = cardHash(number);
+
+  let defence, arm;
   try {
     defence = await getShopDefence(shop.id);
+    // Sentinel's experiment only runs at shops it is watching (level 1 and up).
+    arm = defence.level >= 1 ? await experimentArm(hash) : null;
   } catch (e) {
     return res.status(502).json({ error: `Flagsmith error: ${e.message}` });
   }
 
   // 1. Defence rules from Flagsmith  2. the (pretend) bank
-  const number = card.number.replace(/\s/g, '');
-  const hash = cardHash(number);
-  const blockedBy = checkRules({ amount, card, otpPassed }, defence.rules, shop.country, store.triesThisHour(shop.id, hash));
-  store.recordTry(shop.id, hash);
-
+  const blockedBy = checkRules({ amount, card, otpPassed }, defence.rules, {
+    shopCountry: shop.country,
+    triesThisHour: store.triesThisHour(shop.id, hash),
+    experimentOtp: arm === 'otp',
+  });
   let status, reason;
   if (blockedBy) { status = 'blocked'; reason = blockedBy; }
   else if (authorize(number)) { status = 'success'; reason = null; }
   else { status = 'failed'; reason = 'card_declined'; }
+
+  // Only unsuccessful tries count towards the "failed tries per card" limit.
+  if (status !== 'success') store.recordTry(shop.id, hash);
 
   const payment = store.addPayment({
     id: `pay_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -61,6 +81,7 @@ api.post('/payments', async (req, res) => {
     reason,
     reasonText: reason ? REASONS[reason] : null,
     defenceLevel: defence.level,
+    experimentArm: arm,
   });
   res.status(status === 'success' ? 201 : 402).json(payment);
 });

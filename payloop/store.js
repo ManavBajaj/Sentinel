@@ -35,6 +35,26 @@ export const store = {
     return payment;
   },
 
+  // Give the money back. Only successful payments can be refunded.
+  refund(id) {
+    const p = payments.find((x) => x.id === id);
+    if (!p || p.status !== 'success') return null;
+    p.status = 'refunded';
+    p.refundedAt = Date.now();
+    p.updatedAt = Date.now();
+    return p;
+  },
+
+  clear() {
+    payments.length = 0;
+    tries.clear();
+  },
+
+  // Payments that changed after `since` (refunds), so the dashboard can update them.
+  updatedSince(since = 0) {
+    return payments.filter((p) => p.updatedAt && p.updatedAt > since);
+  },
+
   // Payments newer than `since` (ms timestamp), newest first.
   paymentsSince(since = 0, limit = 500) {
     const out = [];
