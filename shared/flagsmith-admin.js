@@ -1,11 +1,24 @@
+// Talks to the self-hosted Flagsmith Admin API (needs the organisation admin key).
+// Used by the seed script and by Sentinel to change flags.
 import 'dotenv/config';
 const BASE = process.env.FLAGSMITH_API_URL.replace(/\/?$/, '/');
-export async function admin(method, path, body) {
-  const res = await fetch(BASE + path.replace(/^\//, ''), {
-    method,
-    headers: { Authorization: `Api-Key ${process.env.FLAGSMITH_ADMIN_KEY}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function admin(method, path, body, attempt = 1) {
+  let res;
+  try {
+    res = await fetch(BASE + path.replace(/^\//, ''), {
+      method,
+      headers: { Authorization: `Api-Key ${process.env.FLAGSMITH_ADMIN_KEY}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (e) {
+    // Network hiccup or timeout (a busy laptop): try again a couple of times.
+    if (attempt < 3) { await sleep(400 * attempt); return admin(method, path, body, attempt + 1); }
+    throw new Error(`${method} ${path} -> ${e.message}`);
+  }
+  if (res.status >= 500 && attempt < 3) { await sleep(400 * attempt); return admin(method, path, body, attempt + 1); }
   const text = await res.text();
   let data; try { data = JSON.parse(text); } catch { data = text; }
   if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${typeof data === 'string' ? data.slice(0, 300) : JSON.stringify(data)}`);
@@ -43,4 +56,21 @@ export async function setShopLevel(shopId, level) {
   }
   if (existing) await admin('PATCH', `${base}${existing.id}/`, { enabled: true, feature_state_value: level });
   else await admin('POST', base, { feature: feature.id, enabled: true, feature_state_value: level });
+}
+
+// ---------- Environment-wide flags (experiment, kill switch, policy) ----------
+async function envFeatureState(name) {
+  const feature = await findFeature(name);
+  const states = await list(`environments/${ENV_KEY()}/featurestates/?feature=${feature.id}`);
+  return states.find((s) => !s.feature_segment && !s.identity);
+}
+
+export async function setFeatureEnabled(name, enabled) {
+  const state = await envFeatureState(name);
+  await admin('PATCH', `environments/${ENV_KEY()}/featurestates/${state.id}/`, { enabled });
+}
+
+export async function setFeatureValue(name, value) {
+  const state = await envFeatureState(name);
+  await admin('PATCH', `environments/${ENV_KEY()}/featurestates/${state.id}/`, { feature_state_value: value });
 }
