@@ -1,0 +1,21 @@
+{
+  "name": "flagbreach",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "seed": "node scripts/seed.js",
+    "payloop": "node payloop/server.js",
+    "dev": "node --watch payloop/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "flagsmith": "^10.0.0",
+    "flagsmith-nodejs": "^8.1.2"
+  }
+}

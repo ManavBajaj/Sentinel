@@ -1,0 +1,5 @@
+node_modules/
+.env
+keys.txt
+payloop/data/*.runtime.json
+reports/

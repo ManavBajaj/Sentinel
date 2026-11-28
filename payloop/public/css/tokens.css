@@ -1,0 +1,57 @@
+/* Design tokens. Every colour on the site comes from here.
+   Theme: Graphite (neutral dark, indigo accent, amber for what matters most). */
+:root {
+  /* Surfaces */
+  --bg: #0a0b0d;
+  --sidebar: rgba(15, 16, 19, 0.9);
+  --surface: rgba(22, 23, 27, 0.9);
+  --surface-2: rgba(0, 0, 0, 0.3);
+  --surface-3: #24252b;
+  --hover: rgba(255, 255, 255, 0.04);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.13);
+
+  /* Text */
+  --text: #eceef2;
+  --text-2: #a3a7b3;
+  --text-3: #6e7280;
+
+  /* Accent (indigo): active menu items, toggles, levels */
+  --accent: #5557c9;
+  --accent-2: #8b8cf6;
+  --accent-soft: rgba(139, 140, 246, 0.14);
+  --accent-ink: #ffffff;
+
+  /* Important (amber): only what matters most */
+  --important: #f5b544;
+  --important-bright: #ffcd6e;
+  --important-ink: #2a1b00;
+  --important-soft: rgba(245, 181, 68, 0.12);
+  --important-line: rgba(245, 181, 68, 0.32);
+
+  /* Background glow */
+  --glow-a: #34368a;
+  --glow-b: #24304f;
+  --glow-c: #2a2b3a;
+  --glow-opacity: 0.22;
+  --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+
+  /* Chart + status colours (validated for colour-blind readers) */
+  --series-ok: #00a888;      /* payment succeeded */
+  --series-bad: #eb6263;     /* payment failed */
+  --series-blocked: #9887ef; /* payment blocked by a defence */
+  --ok-text: #5fd4b8;   --ok-bg: rgba(0, 168, 136, 0.14);
+  --bad-text: #f59392;  --bad-bg: rgba(235, 98, 99, 0.14);
+  --warn: #f18a59;      --warn-text: #f6a77f; --warn-bg: rgba(241, 138, 89, 0.14);
+  --blocked-text: #b9adf5; --blocked-bg: rgba(152, 135, 239, 0.15);
+
+  /* Shape and type */
+  --r-lg: 16px;
+  --r-md: 12px;
+  --r-sm: 8px;
+  --r-pill: 999px;
+  --f-display: 'Space Grotesk', system-ui, sans-serif;
+  --f-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
