@@ -2,11 +2,12 @@
 import 'dotenv/config';
 
 export const config = {
-  mode: process.env.PAYLOOP_MODE === 'fixed' ? 'fixed' : 'vulnerable',
   port: Number(process.env.PAYLOOP_PORT || 3000),
   flagsmith: {
     apiUrl: process.env.FLAGSMITH_API_URL,
-    clientKey: process.env.FLAGSMITH_CLIENT_KEY, // public, safe to send to the browser
     serverKey: process.env.FLAGSMITH_SERVER_KEY, // secret, server only
   },
+  // How long PayLoop remembers a shop's defence rules before asking Flagsmith again.
+  // Short, so Sentinel's changes take effect within seconds.
+  defenceCacheMs: 2000,
 };

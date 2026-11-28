@@ -1,70 +1,66 @@
-// JSON API used by the PayLoop frontend (and later by the FlagBreach scanner).
+// PayLoop's JSON API.
+//   POST /api/payments      take a payment (applies the shop's Flagsmith defence rules)
+//   GET  /api/payments      recent payments (for the dashboard and Sentinel)
+//   GET  /api/shops         shops with their current defence level
 import { Router } from 'express';
-import { config } from '../config.js';
-import { db } from '../db.js';
-import { getHoldDays, syncRiskTraits } from '../flags.js';
+import { store, cardHash } from '../store.js';
+import { getShopDefence } from '../flags.js';
+import { checkRules, REASONS } from '../rules.js';
+import { authorize } from '../bank.js';
 
 export const api = Router();
 
-// Load the shop named in the URL, or answer 404.
-function findShop(req, res, next) {
-  const shop = db.shop(req.params.id);
+api.get('/health', (_req, res) => res.json({ ok: true }));
+
+api.get('/shops', async (_req, res) => {
+  try {
+    const shops = await Promise.all(store.shops().map(async (s) => ({ ...s, ...(await getShopDefence(s.id)) })));
+    res.json(shops);
+  } catch (e) {
+    res.status(502).json({ error: `Flagsmith error: ${e.message}` });
+  }
+});
+
+api.get('/payments', (req, res) => {
+  res.json(store.paymentsSince(Number(req.query.since) || 0, Number(req.query.limit) || 500));
+});
+
+api.post('/payments', async (req, res) => {
+  const { shopId, amount, card, customer = 'Unknown', otpPassed = false } = req.body || {};
+  const shop = store.shop(shopId);
   if (!shop) return res.status(404).json({ error: 'No such shop' });
-  req.shop = shop;
-  next();
-}
+  if (!(amount > 0) || !card?.number) return res.status(400).json({ error: 'amount and card.number are required' });
 
-api.get('/health', (_req, res) => res.json({ ok: true, mode: config.mode }));
-
-// Public settings the browser needs (the client key is public by design).
-api.get('/config', (_req, res) =>
-  res.json({ mode: config.mode, flagsmith: { apiUrl: config.flagsmith.apiUrl, clientKey: config.flagsmith.clientKey } }),
-);
-
-api.get('/shops', (_req, res) =>
-  res.json(db.shops().map(({ id, name, category, note }) => ({ id, name, category, note }))),
-);
-
-api.get('/shops/:id', findShop, (req, res) => {
-  const { risk_tier, ...shop } = req.shop; // risk tier is internal, never sent to the browser
-  res.json({ ...shop, payouts: db.payouts(shop.id) });
-});
-
-// What hold would apply right now (no money moves).
-api.get('/shops/:id/hold', findShop, async (req, res) => {
+  let defence;
   try {
-    res.json({ shopId: req.shop.id, mode: config.mode, ...(await getHoldDays(req.shop)) });
+    defence = await getShopDefence(shop.id);
   } catch (e) {
-    res.status(502).json({ error: `Flagsmith error: ${e.message}` });
+    return res.status(502).json({ error: `Flagsmith error: ${e.message}` });
   }
-});
 
-api.post('/shops/:id/payout', findShop, async (req, res) => {
-  const shop = req.shop;
-  if (shop.balance <= 0) return res.status(400).json({ error: 'Nothing to pay out' });
-  try {
-    const { holdDays, riskTierUsed } = await getHoldDays(shop);
-    const payout = {
-      id: `po_${Date.now()}`,
-      shopId: shop.id,
-      amount: shop.balance,
-      holdDays,
-      status: holdDays === 0 ? 'paid_instantly' : 'held',
-      releaseAt: new Date(Date.now() + holdDays * 86400000).toISOString(),
-      mode: config.mode,
-      riskTierUsed,
-      createdAt: new Date().toISOString(),
-    };
-    db.addPayout(payout, 0);
-    res.json(payout);
-  } catch (e) {
-    res.status(502).json({ error: `Flagsmith error: ${e.message}` });
-  }
-});
+  // 1. Defence rules from Flagsmith  2. the (pretend) bank
+  const number = card.number.replace(/\s/g, '');
+  const hash = cardHash(number);
+  const blockedBy = checkRules({ amount, card, otpPassed }, defence.rules, shop.country, store.triesThisHour(shop.id, hash));
+  store.recordTry(shop.id, hash);
 
-// Demo helper: restore balances and re-push the true risk tiers.
-api.post('/admin/reset', async (_req, res) => {
-  db.reset();
-  await syncRiskTraits();
-  res.json({ ok: true });
+  let status, reason;
+  if (blockedBy) { status = 'blocked'; reason = blockedBy; }
+  else if (authorize(number)) { status = 'success'; reason = null; }
+  else { status = 'failed'; reason = 'card_declined'; }
+
+  const payment = store.addPayment({
+    id: `pay_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    at: Date.now(),
+    shopId: shop.id,
+    shopName: shop.name,
+    customer,
+    amount,
+    card: { bin: number.slice(0, 6), last4: number.slice(-4), country: card.country || shop.country, hash },
+    status,
+    reason,
+    reasonText: reason ? REASONS[reason] : null,
+    defenceLevel: defence.level,
+  });
+  res.status(status === 'success' ? 201 : 402).json(payment);
 });

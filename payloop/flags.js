@@ -1,30 +1,26 @@
 // Everything PayLoop's server asks Flagsmith lives here.
 import { Flagsmith } from 'flagsmith-nodejs';
 import { config } from './config.js';
-import { db } from './db.js';
 
-// Server SDK in remote evaluation mode: every call asks the Flagsmith API (no cache).
+// Server SDK, remote evaluation: asks the Flagsmith API (we add our own short cache below).
 const flagsmith = new Flagsmith({
   environmentKey: config.flagsmith.serverKey,
   apiUrl: config.flagsmith.apiUrl,
 });
 
-// PayLoop's risk system is the source of truth. Push each shop's risk_tier into Flagsmith.
-export async function syncRiskTraits() {
-  for (const shop of db.shops()) {
-    await flagsmith.getIdentityFlags(shop.id, { risk_tier: shop.risk_tier });
-  }
-}
+const cache = new Map(); // shopId -> { at, value }
 
-// How many days to hold this shop's money before paying out.
-export async function getHoldDays(shop) {
-  if (config.mode === 'vulnerable') {
-    // VULNERABLE: no traits sent, so Flagsmith uses whatever it has stored for this shop,
-    // including values a browser may have written with the public client key.
-    const flags = await flagsmith.getIdentityFlags(shop.id);
-    return { holdDays: Number(flags.getFeatureValue('settlement_hold_days')), riskTierUsed: 'stored in Flagsmith' };
-  }
-  // FIXED: send PayLoop's own risk tier, so the segment is evaluated on trusted data.
-  const flags = await flagsmith.getIdentityFlags(shop.id, { risk_tier: shop.risk_tier });
-  return { holdDays: Number(flags.getFeatureValue('settlement_hold_days')), riskTierUsed: shop.risk_tier };
+// This shop's defence level and the rules for that level, e.g.
+// { level: 2, rules: { name: 'Under attack', otp: 'always', min_amount: 10, ... } }
+export async function getShopDefence(shopId) {
+  const hit = cache.get(shopId);
+  if (hit && Date.now() - hit.at < config.defenceCacheMs) return hit.value;
+
+  const flags = await flagsmith.getIdentityFlags(shopId);
+  const level = Number(flags.getFeatureValue('defence_level')) || 0;
+  const allRules = JSON.parse(flags.getFeatureValue('defence_rules') || '{}');
+  const value = { level, rules: allRules[level] ?? allRules[0] };
+
+  cache.set(shopId, { at: Date.now(), value });
+  return value;
 }

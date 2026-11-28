@@ -1,33 +1,5 @@
 [
-  {
-    "id": "shop_trusted",
-    "name": "Chai Corner",
-    "category": "Food & beverage",
-    "risk_tier": "low",
-    "balance": 48250,
-    "note": "Merchant since 2023",
-    "weekly": [5200, 6100, 5800, 7400, 6900, 9100, 7750],
-    "transactions": [
-      { "id": "pay_8KQ2", "customer": "R. Sharma", "method": "UPI", "amount": 240, "at": "2026-11-26T09:12:00Z" },
-      { "id": "pay_8KQ1", "customer": "A. Iyer", "method": "Card •• 4421", "amount": 1180, "at": "2026-11-26T08:47:00Z" },
-      { "id": "pay_8KP9", "customer": "S. Khan", "method": "UPI", "amount": 90, "at": "2026-11-26T08:30:00Z" },
-      { "id": "pay_8KP4", "customer": "P. Das", "method": "Wallet", "amount": 460, "at": "2026-11-25T17:05:00Z" },
-      { "id": "pay_8KN7", "customer": "M. Rao", "method": "UPI", "amount": 320, "at": "2026-11-25T13:22:00Z" }
-    ]
-  },
-  {
-    "id": "shop_new",
-    "name": "QuickGadgets",
-    "category": "Electronics",
-    "risk_tier": "high",
-    "balance": 199900,
-    "note": "Joined yesterday",
-    "weekly": [0, 0, 0, 0, 0, 0, 199900],
-    "transactions": [
-      { "id": "pay_9ZA6", "customer": "J. Doe", "method": "Card •• 0012", "amount": 49990, "at": "2026-11-26T03:14:00Z" },
-      { "id": "pay_9ZA5", "customer": "J. Doe", "method": "Card •• 7731", "amount": 49990, "at": "2026-11-26T03:12:00Z" },
-      { "id": "pay_9ZA4", "customer": "K. Smith", "method": "Card •• 5590", "amount": 49970, "at": "2026-11-26T03:09:00Z" },
-      { "id": "pay_9ZA3", "customer": "K. Smith", "method": "Card •• 2208", "amount": 49950, "at": "2026-11-26T03:05:00Z" }
-    ]
-  }
+  { "id": "shop_chai", "name": "Chai Corner", "city": "Pune", "country": "IN" },
+  { "id": "shop_gadgets", "name": "QuickGadgets", "city": "Delhi", "country": "IN" },
+  { "id": "shop_books", "name": "Inkwell Books", "city": "Kochi", "country": "IN" }
 ]

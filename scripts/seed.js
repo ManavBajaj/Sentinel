@@ -1,18 +1,29 @@
-// Seeds the PayLoop project in self-hosted Flagsmith via the Admin API.
-// Safe to re-run: it looks things up first and only creates what is missing.
-import { admin, list } from './admin.js';
+// Sets up the Sentinel flags in self-hosted Flagsmith via the Admin API.
+// Safe to re-run: creates what's missing and refreshes the values.
+import { admin, list } from '../shared/flagsmith-admin.js';
 
 const PROJECT_NAME = 'PayLoop';
 const ENV_NAME = 'Development';
 
+// What each defence level means. Editable later in the Flagsmith dashboard.
+//   otp: "never" | "under_50" (only payments under ₹50) | "always"
+const DEFENCE_RULES = {
+  0: { name: 'Normal', otp: 'never', max_tries_per_card_per_hour: null, min_amount: 1, block_foreign_cards: false, hold_payouts: false },
+  1: { name: 'Suspicious', otp: 'under_50', max_tries_per_card_per_hour: 3, min_amount: 1, block_foreign_cards: false, hold_payouts: false },
+  2: { name: 'Under attack', otp: 'always', max_tries_per_card_per_hour: 1, min_amount: 10, block_foreign_cards: true, hold_payouts: false },
+  3: { name: 'Lockdown', otp: 'always', max_tries_per_card_per_hour: 1, min_amount: 10, block_foreign_cards: true, hold_payouts: true },
+};
+
 const FEATURES = [
-  { name: 'settlement_hold_days', value: 2, enabled: true, description: 'Days PayLoop holds money before paying a shop out' },
-  { name: 'new_dashboard_chart', value: null, enabled: true, description: 'Harmless UI flag used by the browser SDK' },
   {
-    name: 'webhook_config',
-    value: JSON.stringify({ url: 'https://hooks.payloop.test/settle', secret: 'whsec_demo_9f8a7b6c5d' }),
-    enabled: true,
-    description: 'Settlement webhook config (demo: secret wrongly stored in a flag)',
+    name: 'defence_level',
+    description: 'Defence level 0-3 for a shop. Default 0; Sentinel sets per-shop values as identity overrides.',
+    value: 0,
+  },
+  {
+    name: 'defence_rules',
+    description: 'What each defence level means (JSON). PayLoop applies these rules on every payment.',
+    value: JSON.stringify(DEFENCE_RULES),
   },
 ];
 
@@ -21,65 +32,24 @@ async function main() {
   if (!project) throw new Error(`Project "${PROJECT_NAME}" not found`);
   const env = (await list(`environments/?project=${project.id}`)).find((e) => e.name === ENV_NAME);
   if (!env) throw new Error(`Environment "${ENV_NAME}" not found`);
-  console.log(`Project ${project.name} (#${project.id}), environment ${env.name} (#${env.id})`);
+  console.log(`Project ${project.name}, environment ${env.name}`);
 
-  // 1. Features + their environment value
   const existing = await list(`projects/${project.id}/features/?page_size=999`);
-  const features = {};
   for (const f of FEATURES) {
     let feature = existing.find((x) => x.name === f.name);
     if (!feature) {
       feature = await admin('POST', `projects/${project.id}/features/`, {
-        name: f.name,
-        type: 'STANDARD',
-        description: f.description,
-        initial_value: f.value === null ? null : String(f.value),
-        default_enabled: f.enabled,
+        name: f.name, type: 'STANDARD', description: f.description, initial_value: String(f.value), default_enabled: true,
       });
-      console.log(`  created feature ${f.name}`);
+      console.log(`  created ${f.name}`);
     } else {
-      console.log(`  feature ${f.name} exists`);
+      console.log(`  ${f.name} already exists`);
     }
-    features[f.name] = feature;
-
+    // Set the environment-wide (default) value.
     const states = await list(`environments/${env.api_key}/featurestates/?feature=${feature.id}`);
     const envState = states.find((s) => !s.feature_segment && !s.identity);
-    await admin('PATCH', `environments/${env.api_key}/featurestates/${envState.id}/`, {
-      enabled: f.enabled,
-      feature_state_value: f.value,
-    });
+    await admin('PATCH', `environments/${env.api_key}/featurestates/${envState.id}/`, { enabled: true, feature_state_value: f.value });
   }
-
-  // 2. Segment "Low risk": risk_tier EQUAL low
-  const segments = await list(`projects/${project.id}/segments/?page_size=999`);
-  let segment = segments.find((s) => s.name === 'Low risk');
-  if (!segment) {
-    segment = await admin('POST', `projects/${project.id}/segments/`, {
-      name: 'Low risk',
-      description: 'Shops PayLoop risk system scored as low risk',
-      project: project.id,
-      rules: [{ type: 'ALL', rules: [{ type: 'ANY', rules: [], conditions: [{ property: 'risk_tier', operator: 'EQUAL', value: 'low' }] }], conditions: [] }],
-    });
-    console.log('  created segment Low risk');
-  } else {
-    console.log('  segment Low risk exists');
-  }
-
-  // 3. Segment override: settlement_hold_days = 0 for Low risk
-  const hold = features.settlement_hold_days;
-  const fsegs = await list(`features/feature-segments/?environment=${env.id}&feature=${hold.id}`);
-  if (!fsegs.find((fs) => fs.segment === segment.id)) {
-    await admin('POST', `environments/${env.api_key}/features/${hold.id}/create-segment-override/`, {
-      enabled: true,
-      feature_state_value: { type: 'int', integer_value: 0 },
-      feature_segment: { segment: segment.id },
-    });
-    console.log('  created override settlement_hold_days=0 for Low risk');
-  } else {
-    console.log('  override for Low risk exists');
-  }
-
-  console.log(`allow_client_traits in ${env.name}: ${env.allow_client_traits}`);
   console.log('Seed done.');
 }
 
