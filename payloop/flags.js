@@ -36,21 +36,35 @@ const localFlags = new Flagsmith({
   logger: quietLogger,
 });
 
-const cache = new Map(); // shopId -> { at, value }
+const cache = new Map();      // shopId -> { at, value }
+const refreshing = new Map(); // shopId -> promise of a fetch already on its way
 
-// This shop's defence level and the rules for that level, e.g.
-// { level: 2, rules: { name: 'Under attack', otp: 'always', min_amount: 10, ... } }
-export async function getShopDefence(shopId) {
-  const hit = cache.get(shopId);
-  if (hit && Date.now() - hit.at < config.defenceCacheMs) return hit.value;
-
+async function fetchShopDefence(shopId) {
   const flags = await flagsmith.getIdentityFlags(shopId);
   const level = Number(flags.getFeatureValue('defence_level')) || 0;
   const allRules = JSON.parse(flags.getFeatureValue('defence_rules') || '{}');
   const value = { level, rules: allRules[level] ?? allRules[0] };
-
   cache.set(shopId, { at: Date.now(), value });
   return value;
+}
+
+// Start one fetch per shop at a time (so a slow Flagsmith isn't flooded with requests).
+function refresh(shopId) {
+  if (!refreshing.has(shopId)) {
+    refreshing.set(shopId, fetchShopDefence(shopId).finally(() => refreshing.delete(shopId)));
+  }
+  return refreshing.get(shopId);
+}
+
+// This shop's defence level and the rules for that level, e.g.
+// { level: 2, rules: { name: 'Under attack', otp: 'always', min_amount: 10, ... } }
+// Fresh (under 2s old): use it. Older: use it anyway and fetch a new one in the background,
+// so payments never wait for a slow Flagsmith. Only the very first payment per shop waits.
+export async function getShopDefence(shopId) {
+  const hit = cache.get(shopId);
+  if (!hit) return refresh(shopId);
+  if (Date.now() - hit.at >= config.defenceCacheMs) refresh(shopId).catch(() => {}); // keep last good rules on error
+  return hit.value;
 }
 
 // Which group of Sentinel's OTP experiment this card is in: 'otp', 'control',
