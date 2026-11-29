@@ -19,6 +19,7 @@ function describeRules(r) {
   const n = r.max_failed_tries_per_card_per_hour;
   if (n != null) out.push(`Max ${n} failed ${n === 1 ? 'try' : 'tries'} per card / hr`);
   if (r.block_foreign_cards) out.push('Foreign cards blocked');
+  if (r.known_customers_only) out.push('Known customers only');
   if (r.hold_payouts) out.push('Payouts held');
   return out.length ? out : ['No extra checks'];
 }

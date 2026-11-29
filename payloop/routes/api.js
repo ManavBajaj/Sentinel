@@ -2,6 +2,7 @@
 //   POST /api/payments              take a payment (applies the shop's Flagsmith defence rules)
 //   GET  /api/payments?since=ms     recent payments + ones refunded since then
 //   POST /api/payments/:id/refund   give the money back
+//   POST /api/shops/:id/payouts     pay a shop out (refused while payouts are held)
 //   GET  /api/shops                 shops with their current defence level
 import { Router } from 'express';
 import { store, cardHash } from '../store.js';
@@ -17,6 +18,21 @@ api.get('/shops', async (_req, res) => {
   try {
     const shops = await Promise.all(store.shops().map(async (s) => ({ ...s, ...(await getShopDefence(s.id)) })));
     res.json(shops);
+  } catch (e) {
+    res.status(502).json({ error: `Flagsmith error: ${e.message}` });
+  }
+});
+
+// Pay a shop out (send its money to the bank). Refused while its defence level holds payouts.
+api.post('/shops/:id/payouts', async (req, res) => {
+  const shop = store.shop(req.params.id);
+  if (!shop) return res.status(404).json({ error: 'No such shop' });
+  try {
+    const { level, rules } = await getShopDefence(shop.id);
+    if (rules.hold_payouts) {
+      return res.status(423).json({ shopId: shop.id, status: 'held', level, reason: `Payouts on hold: ${shop.name} is in ${rules.name.toLowerCase()} until a human reviews it` });
+    }
+    res.json({ shopId: shop.id, status: 'scheduled', level, reason: 'Payout sent to the bank' });
   } catch (e) {
     res.status(502).json({ error: `Flagsmith error: ${e.message}` });
   }
@@ -60,6 +76,7 @@ api.post('/payments', async (req, res) => {
     shopCountry: shop.country,
     triesThisHour: store.triesThisHour(shop.id, hash),
     experimentOtp: arm === 'otp',
+    knownCustomer: store.isKnownCard(shop.id, hash),
   });
   let status, reason;
   if (blockedBy) { status = 'blocked'; reason = blockedBy; }
@@ -68,6 +85,7 @@ api.post('/payments', async (req, res) => {
 
   // Only unsuccessful tries count towards the "failed tries per card" limit.
   if (status !== 'success') store.recordTry(shop.id, hash);
+  else store.rememberCard(shop.id, hash); // a successful card becomes a known customer
 
   const payment = store.addPayment({
     id: `pay_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,

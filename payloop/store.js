@@ -9,12 +9,24 @@ const MAX_PAYMENTS = 3000;
 const HOUR = 60 * 60 * 1000;
 const payments = [];          // newest last
 const tries = new Map();      // "shopId:cardHash" -> [timestamps]
+const knownCards = new Set(); // "shopId:cardHash" of cards that paid successfully at that shop
 
 export const cardHash = (number) => createHash('sha256').update(number.replace(/\s/g, '')).digest('hex').slice(0, 16);
+
+// The shops' past customers: every simulated customer has paid at every shop before.
+const customers = JSON.parse(fs.readFileSync(new URL('./data/customers.json', import.meta.url), 'utf8'));
+function rememberPastCustomers() {
+  for (const s of shops) for (const c of customers) knownCards.add(`${s.id}:${cardHash(c.card)}`);
+}
+rememberPastCustomers();
 
 export const store = {
   shops: () => shops,
   shop: (id) => shops.find((s) => s.id === id),
+
+  // Has this card paid successfully at this shop before? (Used by lockdown.)
+  isKnownCard: (shopId, hash) => knownCards.has(`${shopId}:${hash}`),
+  rememberCard: (shopId, hash) => knownCards.add(`${shopId}:${hash}`),
 
   // How many times this card tried at this shop in the last hour (before this attempt).
   triesThisHour(shopId, hash) {
@@ -48,6 +60,8 @@ export const store = {
   clear() {
     payments.length = 0;
     tries.clear();
+    knownCards.clear();
+    rememberPastCustomers();
   },
 
   // Payments that changed after `since` (refunds), so the dashboard can update them.

@@ -18,7 +18,7 @@ export function renderDefenceLevels(state) {
       .join('');
     return `
       <div class="shop-level">
-        <div><div class="name">${esc(shop.name)}</div><div class="dim">${esc(shop.city)}</div></div>
+        <div><div class="name">${esc(shop.name)}</div><div class="dim">${esc(shop.city)}</div>${shop.rules?.hold_payouts ? '<span class="pill pill-warn" style="margin-top:6px">Payouts on hold</span>' : ''}</div>
         <div class="dial">${buttons}</div>
         <div class="level-rules">${level.rules.map((r) => `<span class="pill pill-outline">${esc(r)}</span>`).join('')}</div>
       </div>`;

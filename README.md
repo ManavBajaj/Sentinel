@@ -33,6 +33,7 @@ A typical run of the demo:
 | ~30s | Experiment done: **0 of 27** stolen cards got through with OTP, **6 of 57** without. Honest customers lost: 0 |
 | ~30s | OTP wins → Chai Corner → **level 2** (OTP always, ₹10 minimum, 1 failed try per card). Attack is now fully blocked |
 | ~30s | Sentinel asks a human to **approve a refund** of the stolen-card payments that got through, before they become chargebacks |
+| +45s | If the attack keeps going, Sentinel asks a human to approve **lockdown** (level 3): only the shop's known customers may pay, and payouts are held |
 | later | Attack stops → Sentinel lowers the shop to level 1, then back to 0 |
 
 ---
@@ -44,7 +45,7 @@ Flagsmith isn't a side feature here: **it's how the agent acts, and how humans c
 | Flag | Type | What it does | Who changes it |
 |---|---|---|---|
 | `defence_level` | Remote config (int), **identity override per shop** | The shop's defence level 0–3. Each shop is a Flagsmith identity; level 0 is the default, higher levels are identity overrides | Sentinel (Admin API) or a human (dashboard dial / Flagsmith UI) |
-| `defence_rules` | Remote config (JSON) | The rule book: what each level means (OTP, minimum amount, failed tries per card, foreign cards, payout hold). Change the rules without a deploy | Humans |
+| `defence_rules` | Remote config (JSON) | The rule book: what each level means (OTP, minimum amount, failed tries per card, foreign cards, known customers only, payout hold). Change the rules without a deploy | Humans |
 | `otp_experiment` | **Multivariate flag, 25% `otp` / 75% `control`** | Sentinel's own A/B test. Flagsmith splits by identity, and the identity is the (hashed) card, so a card always lands in the same group | Sentinel switches it on and off |
 | `agent_policy` | Remote config (JSON) | **The leash:** which actions Sentinel may take alone (`auto`) and which need a human (`approval`), plus an hourly action budget | Humans |
 | `sentinel_enabled` | Boolean flag | **Kill switch.** Off = Sentinel may not change any flag | Humans |
@@ -140,6 +141,7 @@ npm run attack -- shop_chai 60
 ```bash
 node scripts/try-defence-level.js   # per-shop identity overrides work
 node scripts/try-payment-rules.js   # PayLoop enforces each level's rules
+node scripts/try-lockdown.js        # level 3: known customers only, payouts held
 ```
 
 ---

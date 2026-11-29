@@ -172,7 +172,7 @@ export function createSentinel(payloopUrl) {
     // 3. Attack still going long after level 2: suggest lockdown (needs a human).
     if (ph.name === 'defended' && !ph.lockdownAsked && now - ph.since > 45000 && stats.testPayments >= 15) {
       ph.lockdownAsked = true;
-      await levelAction(shop, 3, `The attacker hasn't given up after ${Math.round((now - ph.attackStartedAt) / 1000)}s. Lockdown also holds payouts until a human reviews this shop.`, 'rules');
+      await levelAction(shop, 3, `The attacker hasn't given up after ${Math.round((now - ph.attackStartedAt) / 1000)}s. Lockdown lets only this shop's known customers pay (every new card is blocked) and holds its payouts until a human reviews it.`, 'rules');
       return;
     }
 
