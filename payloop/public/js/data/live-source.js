@@ -6,8 +6,9 @@
 const POLL_MS = 1000;
 const KEEP_MS = 3 * 60 * 1000;
 
-const get = (path) => fetch(path).then((r) => { if (!r.ok) throw new Error(`${path} ${r.status}`); return r.json(); });
-const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+// Every request gives up after 8 seconds, so a stuck request can never freeze the page.
+const get = (path) => fetch(path, { signal: AbortSignal.timeout(8000) }).then((r) => { if (!r.ok) throw new Error(`${path} ${r.status}`); return r.json(); });
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(30000) })
   .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `${path} ${r.status}`); return d; });
 
 // Turn a level's rules from Flagsmith into short labels for the dial.
@@ -51,7 +52,12 @@ export function createLiveSource() {
   }
   const emit = () => { const st = state(); listeners.forEach((fn) => fn(st)); };
 
+  // One update at a time: if the last one is still running (slow laptop), skip this round
+  // instead of piling up requests until the browser runs out of connections.
+  let polling = false;
   async function poll() {
+    if (polling) return;
+    polling = true;
     try {
       const [pay, sen, dem] = await Promise.all([get(`/api/payments?since=${since}`), get('/api/sentinel/state'), get('/api/demo/status')]);
       since = pay.now;
@@ -62,6 +68,8 @@ export function createLiveSource() {
       connection = { ok: true, error: sen.sentinel?.error || null };
     } catch (e) {
       connection = { ok: false, error: `Can't reach PayLoop (${e.message})` };
+    } finally {
+      polling = false;
     }
     emit();
   }

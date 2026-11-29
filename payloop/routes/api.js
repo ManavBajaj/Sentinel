@@ -19,7 +19,7 @@ api.get('/shops', async (_req, res) => {
     const shops = await Promise.all(store.shops().map(async (s) => ({ ...s, ...(await getShopDefence(s.id)) })));
     res.json(shops);
   } catch (e) {
-    res.status(502).json({ error: `Flagsmith error: ${e.message}` });
+    res.status(502).json({ error: 'Defence settings are not available right now' });
   }
 });
 
@@ -34,7 +34,7 @@ api.post('/shops/:id/payouts', async (req, res) => {
     }
     res.json({ shopId: shop.id, status: 'scheduled', level, reason: 'Payout sent to the bank' });
   } catch (e) {
-    res.status(502).json({ error: `Flagsmith error: ${e.message}` });
+    res.status(502).json({ error: 'Defence settings are not available right now' });
   }
 });
 
@@ -68,7 +68,7 @@ api.post('/payments', async (req, res) => {
     // Sentinel's experiment only runs at shops it is watching (level 1 and up).
     arm = defence.level >= 1 ? await experimentArm(hash) : null;
   } catch (e) {
-    return res.status(502).json({ error: `Flagsmith error: ${e.message}` });
+    return res.status(502).json({ error: 'Defence settings are not available right now' });
   }
 
   // 1. Defence rules from Flagsmith  2. the (pretend) bank

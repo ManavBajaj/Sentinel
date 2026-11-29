@@ -1,7 +1,8 @@
 // Sets up all Sentinel flags in self-hosted Flagsmith via the Admin API.
 // Safe to re-run: creates what's missing and resets values to these defaults.
 //   npm run seed
-import { admin, list } from '../shared/flagsmith-admin.js';
+import { admin, list, prepareShops } from '../shared/flagsmith-admin.js';
+import fs from 'node:fs';
 import { DEFAULT_AGENT_POLICY, DEFENCE_RULES } from '../shared/defaults.js';
 
 const PROJECT_NAME = 'PayLoop';
@@ -66,6 +67,10 @@ async function main() {
     const envState = states.find((s) => !s.feature_segment && !s.identity);
     await admin('PATCH', `environments/${env.api_key}/featurestates/${envState.id}/`, { enabled: f.enabled ?? true, feature_state_value: f.value });
   }
+  // One defence_level override (value 0) per shop, so level changes are only ever updates.
+  const shops = JSON.parse(fs.readFileSync(new URL('../payloop/data/shops.json', import.meta.url), 'utf8'));
+  await prepareShops(shops.map((s) => s.id));
+  console.log(`  prepared ${shops.length} shops (one defence_level override each)`);
   console.log('Seed done.');
 }
 

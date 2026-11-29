@@ -50,11 +50,10 @@ Flagsmith isn't a side feature here: **it's how the agent acts, and how humans c
 | `agent_policy` | Remote config (JSON) | **The leash:** which actions Sentinel may take alone (`auto`) and which need a human (`approval`), plus an hourly action budget | Humans |
 | `sentinel_enabled` | Boolean flag | **Kill switch.** Off = Sentinel may not change any flag | Humans |
 
-**Three ways of talking to Flagsmith, each for a reason:**
+**Two ways of talking to Flagsmith, each for a reason:**
 
-- **Server SDK, remote evaluation** (`flagsmith-nodejs`): PayLoop reads each shop's `defence_level` and `defence_rules` on every payment (2-second cache), so Sentinel's changes take effect within seconds.
-- **Server SDK, local evaluation**: the `otp_experiment` split is worked out on PayLoop's server from a copy of the flag settings refreshed every 2 seconds. That means **no network call per payment**, which matters when an attack sends hundreds of payments a minute.
-- **Admin API**: Sentinel sets identity overrides, switches the experiment, and the dashboard edits `agent_policy` and `sentinel_enabled`. Every change shows up in Flagsmith's own history.
+- **Server SDK with local evaluation** (`flagsmith-nodejs`, one shared client): the SDK downloads the environment (every flag, the 25% split and every per-shop identity override) every 2 seconds and answers from that copy in memory. PayLoop uses it on **every payment** (the shop's `defence_level` + `defence_rules`, and which `otp_experiment` group the card is in), and Sentinel uses it for its own kill switch and leash. No network call per payment, and Flagsmith gets one request every 2 seconds however heavy the attack, so a slow Flagsmith can never make payments wait or make Sentinel blind.
+- **Admin API**: Sentinel sets identity overrides and switches the experiment; the dashboard edits `agent_policy` and `sentinel_enabled`. Changes reach PayLoop within ~2 seconds and show up in Flagsmith's own history. If Flagsmith is slow, Sentinel retries each step until it works.
 
 **Why flags are the right "hands" for an AI agent:** you don't want an AI editing code or databases in production. A flag change is instant, reversible with one click, and visible to the whole team in Flagsmith. The leash (`agent_policy`) and the kill switch (`sentinel_enabled`) are also flags, so **Flagsmith controls the payments, and it also controls the AI.**
 
@@ -151,7 +150,7 @@ node scripts/try-lockdown.js        # level 3: known customers only, payouts hel
 ```
 payloop/              the pretend payment gateway
   server.js           starts PayLoop + Sentinel + simulator + website
-  flags.js            reads defence levels (remote eval) and the experiment split (local eval)
+  flags.js            reads defence levels and the experiment split (local evaluation)
   rules.js            applies a level's rules to one payment (pure function)
   bank.js             pretend bank: real customers' cards work, most stolen cards don't
   store.js            recent payments in memory (only first 6 + last 4 card digits)
@@ -163,7 +162,7 @@ sentinel/             the AI agent
   brain.js            Groq LLM: choose from allowed actions + explain; safe fallback if the AI is down
   routes.js           control room API
 simulator/            honest customer traffic + the card-testing bot
-shared/               Flagsmith Admin API helpers, default agent policy
+shared/               shared Flagsmith SDK client, Admin API helpers, default rules + policy
 scripts/              seed, attack, tests
 ```
 

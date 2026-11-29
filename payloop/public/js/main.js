@@ -33,10 +33,14 @@ let mouse = null;
 const last = {};
 function draw(state) {
   for (const [id, render] of Object.entries(PANELS)) {
-    const html = render(state);
-    if (html !== last[id]) {
-      document.getElementById(id).innerHTML = html;
-      last[id] = html;
+    try {
+      const html = render(state);
+      if (html !== last[id]) {
+        document.getElementById(id).innerHTML = html;
+        last[id] = html;
+      }
+    } catch (e) {
+      console.error(`Panel "${id}" could not be drawn:`, e); // the other panels keep updating
     }
   }
   updateTooltip();
